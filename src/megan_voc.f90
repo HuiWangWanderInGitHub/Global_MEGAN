@@ -374,8 +374,13 @@ contains
       real                    :: lai 
       real, dimension(layers) :: cdea
       integer :: k
+      !Nov 2026, Hui Wang
+      real    :: cdbot
+      CDBOT = CCD1 * MIN(LAI * (LAYERS - 0.5)/FLOAT(LAYERS), 3.0) + CCD2
+
       do k=1,layers
-             cdea(k)=ccd1*min(lai*(k-0.5)/float(layers),3.0)+ccd2
+             !cdea(k)=ccd1*min(lai*(k-0.5)/float(layers),3.0)+ccd2
+             cdea(k)= (ccd1*min(lai*(k-0.5)/float(layers),3.0)+ccd2)/CDBOT
       enddo
       return
     end function
