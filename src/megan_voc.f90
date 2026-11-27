@@ -593,7 +593,7 @@ contains
         !if (USE_MEGAN_LAI) THEN
         !  TSTLEN = 8.0 ! 8 daily from MEGAN file
         !else
-          TSTLEN = 1.0 ! 1 Daily from soilout/metcro
+          TSTLEN = 15.0 ! 15 days 
         !end if
 
         !---------------------------------------------------
