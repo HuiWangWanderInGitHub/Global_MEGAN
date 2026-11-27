@@ -916,11 +916,10 @@ SUBROUTINE CanopyEB(Trate, Layers, Distgauss, Canopychar,            &
 
 ! local variables
       INTEGER :: i
-      REAL :: Cdepth, Lwidth, Llength, Cheight, Eps, TranspireType, Deltah, EmissAtm, IRin,IRout !LeafIR, 
-!     &         Deltah, UnexposedLeafIRin, ExposedLeafIRin, IRin,IRout
+      REAL :: Cdepth, Lwidth, Llength, Cheight, Eps, TranspireType, Deltah, IRout
       REAL,DIMENSION(Layers) :: Ldepth, Wsh
       REAL :: topWind, minimumWind, noWindDepth, attenuation
-      REAL :: EmissTop
+      REAL :: EmissTop, SkyIR
 
       Cdepth        = Canopychar(1, Cantype)
       Lwidth        = Canopychar(2, Cantype)
@@ -953,24 +952,14 @@ SUBROUTINE CanopyEB(Trate, Layers, Distgauss, Canopychar,            &
       Ws(:) = minimumWind + (topWind-minimumWind) * &
         exp(-attenuation*Distgauss(:))
 
-      DO i=1,Layers
+      ! Downward sky longwave at canopy top, using Idso (1981) emissivity.
+      EmissTop = 0.7 + 5.95 * (HumidairPa0/1000.0) * 1.0e-4 * exp(1500.0/TairK0)
+      SkyIR = EmissTop * Sb * TairK0**4
 
-         ! REVISE - Replace UnexposedLeafIR with LeafIR
-         
-         !        IRin     = UnexposedLeafIRin(TairK(i), Eps)
-         !        ShadeleafIR(i) = 2 * IRin
-         !        SunleafIR(i) = 0.5*ExposedLeafIRin(HumidairPa0,TairK0)+1.5*IRin
-         
-         ! Clear-sky atmospheric emissivity: Idso (1981),
-         ! matching megan3.3/main; convert vapor pressure from Pa to kPa.
-         EmissAtm        = 0.7 + 5.95 * (HumidairPa(i)/1000.0) * &
-                          1.0e-4 * exp(1500.0/TairK(i))
-         IRin            = LeafIR (TairK(i), EmissAtm)
-         ShadeleafIR(i)  = IRin
-         ! Sunlit leaves also receive the canopy-top longwave contribution.
-         EmissTop = 0.7 + 5.95 * (HumidairPa0/1000.0) * &
-                          1.0e-4 * exp(1500.0/TairK0)
-         SunleafIR(i)    = 0.75*IRin + 0.5*EmissTop*Sb*TairK0**4
+      DO i=1,Layers
+         ! Sheltered surfaces see foliage at the layer air temperature.
+         ShadeleafIR(i) = LeafIR(TairK(i), Eps)
+         SunleafIR(i) = 0.75 * ShadeleafIR(i) + 0.5 * SkyIR
 
       ! Sun
         CALL LeafEB(SunPPFD(i), SunQv(i) + SunQn(i),                    &
@@ -1006,9 +995,8 @@ SUBROUTINE LeafEB(PPFD, Q, IRin, Eps, TranspireType,         &
       REAL,INTENT(OUT) :: IRout, Tleaf, SH, LH
       ! local variables
       INTEGER :: i
-      REAL :: HumidAirKgm3,GHforced,StomRes,IRoutairT,LatHv,Ws1,      &
-        LHairT,Tdelt,Balance,& !LeafBLC,& !LeafH,LeafLE,& !LHV,LeafIR,                 &
-        GH1,SH1,LH1,E1,IRout1,GH !,ConvertHumidityPa2kgm3 !ResSC,! &        LHairT,Tdelt,Balance,LeafBLC,LeafH,LeafLE,LeafIRout,   
+      REAL :: HumidAirKgm3, GHforced, LightConductance, IRoutairT, LatHv, Ws1, &
+              LHairT, Tdelt, Balance, GH1, SH1, LH1, E1, IRout1, GH
 
       IF (Ws <= 0) THEN
         Ws1 = 0.001
@@ -1023,8 +1011,8 @@ SUBROUTINE LeafEB(PPFD, Q, IRin, Eps, TranspireType,         &
       ! Nobel page 366
       GHforced = 0.0259 / (0.004 * sqrt(Lwidth / Ws1))
 
-      ! Stomatal resistence s m-1
-      StomRes  = ResSC(PPFD)
+      ! Reference stomatal conductance (m s-1) at a leaf-surface VPD of 1 kPa.
+      LightConductance = 1.0 / ResSC(PPFD)
 
       ! REVISE - Replace LeafIRout with LeafIR
       !      IRoutairT = LeafIROut(tairK, eps)
@@ -1035,7 +1023,7 @@ SUBROUTINE LeafEB(PPFD, Q, IRin, Eps, TranspireType,         &
       LatHv = LHV(TairK)
 
       ! Latent heat flux
-      LHairT = LeafLE(TairK,HumidAirKgm3,LatHv,GHforced,StomRes, TranspireType)
+      LHairT = LeafLE(TairK, HumidAirKgm3, LatHv, GHforced, LightConductance, TranspireType)
 
       E1 = (Q + IRin - IRoutairT - LHairT)
       IF (E1 .EQ. 0.) THEN
@@ -1052,7 +1040,7 @@ SUBROUTINE LeafEB(PPFD, Q, IRin, Eps, TranspireType,         &
           SH1 = LeafH(Tdelt, GH1)
           ! Latent heat of vaporization (J Kg-1)
           LatHv = LHV(TairK + Tdelt)
-          LH = LeafLE(TairK + Tdelt, HumidAirKgm3, LatHv, GH1, StomRes, TranspireType)
+          LH = LeafLE(TairK + Tdelt, HumidAirKgm3, LatHv, GH1, LightConductance, TranspireType)
           LH1 = LH - LHairT
           ! REVISE - Replace LeafIROut with LeafIR
           !          IRout  = LeafIROut(TairK + Tdelt, Eps)
@@ -1069,7 +1057,7 @@ SUBROUTINE LeafEB(PPFD, Q, IRin, Eps, TranspireType,         &
       Tleaf = TairK + Tdelt
       GH    = LeafBLC(GHforced, Tleaf - TairK, Llength)
       SH    = LeafH(Tleaf - TairK, GH)
-      LH    = LeafLE(Tleaf, HumidAirKgm3, LatHv, GH, StomRes, TranspireType)
+      LH    = LeafLE(Tleaf, HumidAirKgm3, LatHv, GH, LightConductance, TranspireType)
 
       ! REVISE - Replace LeafIROut with LeafIR
       !      IRout = LeafIROut(Tleaf, Eps)
@@ -1144,20 +1132,32 @@ FUNCTION LHV(Tk)
 END FUNCTION LHV
 !ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
 !   Latent energy term in Energy balance
-FUNCTION LeafLE(Tleaf, Ambvap, LatHv, GH, StomRes, TranspireType)
+REAL FUNCTION LeafLE(Tleaf, Ambvap, LatHv, GH, LightConductance, TranspireType)
       IMPLICIT NONE
-      REAL :: Tleaf, Ambvap, LatHv, GH, StomRes, TranspireType, LeafRes, Vapdeficit, LeafLE, LE !SvdTk,
-      LeafRes    = (1 / (1.075 * (GH / 1231))) + StomRes
-      Vapdeficit = (SvdTk(Tleaf) - Ambvap)
-      ! Latent heat of vap (J Kg-1) * vap deficit(Kg m-3) / 
-      !                 leaf resistence (s m-1)
-      LE = TranspireType * (1 / LeafRes) * LatHv * Vapdeficit
-      IF (LE < 0) THEN
-        LeafLE = 0
+      REAL, INTENT(IN) :: Tleaf, Ambvap, LatHv, GH, LightConductance, TranspireType
+      REAL, PARAMETER :: Gmin = 1.0 / 2000.0    ! m s-1
+      REAL, PARAMETER :: D0 = 1.5, Dref = 1.0   ! kPa
+      REAL :: DensityGap, AirVPD, SurfaceVPD, BoundaryRes, StomatalConductance
+      REAL :: LightTerm, a, b, SqrtDiscriminant
+
+      DensityGap = max(0.0, SvdTk(Tleaf) - Ambvap)  ! kg m-3
+      AirVPD = DensityGap * Tleaf / 2.165            ! kPa
+      BoundaryRes = 1231.0 / (1.075 * GH)            ! s m-1
+
+      ! Solve Ds * (1 + rb * gs(Ds)) = Dair with the Leuning stomatal response.
+      LightTerm = (LightConductance - Gmin) * (D0 + Dref)
+      a = 1.0 + BoundaryRes * Gmin
+      b = a * D0 + BoundaryRes * LightTerm - AirVPD
+      SqrtDiscriminant = sqrt(b*b + 4.0*a*D0*AirVPD)
+      ! Use the nonnegative root in a form that avoids cancellation.
+      IF (b >= 0.0) THEN
+        SurfaceVPD = 2.0*D0*AirVPD / (SqrtDiscriminant + b)
       ELSE
-        LeafLE = LE
+        SurfaceVPD = (SqrtDiscriminant - b) / (2.0*a)
       ENDIF
-END FUNCTION  LeafLE
+      StomatalConductance = Gmin + LightTerm / (D0 + SurfaceVPD)
+      LeafLE = max(0.0, TranspireType * LatHv * DensityGap / (BoundaryRes + 1.0/StomatalConductance))
+END FUNCTION LeafLE
 !ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo
 !   Boundary layer conductance
 FUNCTION LeafBLC(GHforced, Tdelta, Llength)
