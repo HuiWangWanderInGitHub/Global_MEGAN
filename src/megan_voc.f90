@@ -893,9 +893,7 @@ END SUBROUTINE CalcRadComponents
 !   Initial code 8-99, modified 7-2000 and 12-2001
 !   Modified in 1-2017 by Alex Guenther and Ling Huang
 !   to correct IR balance and atmos. emissivity
-!   Note: i denotes an array containing a vertical profile 
-!         through the canopy with 0 (above canopy conditions) 
-!         plus 1 to number of canopy layers
+!   Layer depths are measured downward from the canopy top.
 SUBROUTINE CanopyEB(Trate, Layers, Distgauss, Canopychar,            &
              Cantype, TairK, HumidairPa, Ws,                         &
              SunPPFD, ShadePPFD, SunQv, ShadeQv, SunQn, ShadeQn,     &
@@ -939,7 +937,12 @@ SUBROUTINE CanopyEB(Trate, Layers, Distgauss, Canopychar,            &
       ENDIF
 
       Ldepth(:)     = Cdepth * Distgauss(:)
-      TairK(:)      = TairK0  + (Trate  * Ldepth(:))      ! check this
+      IF (Cantype <= 3) THEN
+        ! For trees, use the 2 m air temperature as the crown-base temperature.
+        TairK(:) = TairK0 + Trate * (Cdepth - Ldepth(:))
+      ELSE
+        TairK(:) = TairK0 + Trate * Ldepth(:)
+      ENDIF
       HumidairPa(:) = HumidairPa0  + (Deltah * Ldepth(:))
 
       Wsh(:) = (Cheight-Ldepth(:)) - (Canopychar(16,Cantype) * Cheight)
