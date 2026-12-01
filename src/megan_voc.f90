@@ -368,22 +368,21 @@ subroutine megan_voc(yyyy,ddd,hh,                         & !year,julian day,hou
     
 contains
 
-    function gamma_cd(Layers,LAI)  result(cdea)
+    function gamma_cd(layers,lai) result(cdea)
       implicit none
-      integer, intent(in)     :: layers
-      real                    :: lai 
+      integer, intent(in) :: layers
+      real, intent(in) :: lai
       real, dimension(layers) :: cdea
       integer :: k
-      !Nov 2026, Hui Wang
-      real    :: cdbot
-      CDBOT = CCD1 * MIN(LAI * (LAYERS - 0.5)/FLOAT(LAYERS), 3.0) + CCD2
+      real :: reference_factor
 
-      do k=1,layers
-             !cdea(k)=ccd1*min(lai*(k-0.5)/float(layers),3.0)+ccd2
-             cdea(k)= (ccd1*min(lai*(k-0.5)/float(layers),3.0)+ccd2)/CDBOT
-      enddo
-      return
-    end function
+      do k = 1, layers
+        cdea(k) = ccd1 * min(lai * (k - 0.5) / real(layers), 3.0) + ccd2
+      end do
+      ! Normalize to the third layer from the canopy top at the local vegetated-area LAI.
+      reference_factor = cdea(min(3, layers))
+      cdea = cdea / reference_factor
+    end function gamma_cd
     !----------------------------------------------------------------
     function gamma_laibidir(lai)  result(gambd)
       real, intent(in) :: lai
